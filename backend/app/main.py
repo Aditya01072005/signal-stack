@@ -1,3 +1,9 @@
+import secrets
+
+from fastapi import Request
+from fastapi.middleware.cors import CORSMiddleware
+
+
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, status
@@ -13,11 +19,14 @@ from app.services.scheduler.scheduler import shutdown_scheduler, start_scheduler
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    start_scheduler()
+    if settings.ENABLE_SCHEDULER:
+        start_scheduler()
+
     try:
         yield
     finally:
-        shutdown_scheduler()
+        if settings.ENABLE_SCHEDULER:
+            shutdown_scheduler()
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -26,6 +35,36 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+@app.middleware("http")
+async def protect_cloud_api(request: Request, call_next):
+    if settings.APP_ENV == "cloud":
+        if request.url.path.startswith("/api/"):
+            if request.method != "OPTIONS":
+                expected = settings.APP_ACCESS_TOKEN
+                supplied = request.headers.get("Authorization", "")
+
+                if not expected or not secrets.compare_digest(
+                    supplied.encode("utf-8"),
+                    f"Bearer {expected}".encode("utf-8"),
+                ):
+                    return JSONResponse(
+                        status_code=401,
+                        content={"detail": "Unauthorized"},
+                    )
+
+    return await call_next(request)
+
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "https://signal-stack1.netlify.app",
+        "http://localhost:5173",
+    ],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["Authorization", "Content-Type"],
+)
 # Register API v1 routes
 app.include_router(api_router, prefix=settings.API_V1_STR)
 

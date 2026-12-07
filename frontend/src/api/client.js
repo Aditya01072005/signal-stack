@@ -4,23 +4,48 @@
  * In development, Vite proxies requests to http://localhost:8000.
  */
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
+const IS_CLOUD = Boolean(API_BASE);
+
+function getAccessToken() {
+  if (!IS_CLOUD) return '';
+
+  let token = sessionStorage.getItem('signal_stack_token');
+
+  if (!token) {
+    token = window.prompt('Enter your Signal Stack access token:');
+
+    if (token?.trim()) {
+      token = token.trim();
+      sessionStorage.setItem('signal_stack_token', token);
+    }
+  }
+
+  return token || '';
+}
 
 async function request(endpoint, options = {}) {
   const url = `${API_BASE}${endpoint}`;
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
   const { headers: optionHeaders, ...fetchOptions } = options;
+  const token = endpoint.startsWith('/api/')
+    ? getAccessToken()
+    : '';
   const config = {
     ...fetchOptions,
     headers: {
       ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
       ...optionHeaders,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
   };
 
   try {
     const response = await fetch(url, config);
     if (!response.ok) {
+      if (response.status === 401 && IS_CLOUD) {
+        sessionStorage.removeItem('signal_stack_token');
+      }
       let errorDetail = 'API request failed';
       try {
         const errorJson = await response.json();

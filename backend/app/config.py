@@ -19,6 +19,18 @@ class Settings(BaseSettings):
     # ---------------------------------------------------------------------------
     OLLAMA_BASE_URL: str = "http://localhost:11434"
     OLLAMA_MODEL: str = "llama3.2:3b"
+    # AI provider configuration
+    LLM_PROVIDER: str = "ollama"
+
+    # Groq cloud inference
+    GROQ_API_KEY: str = ""
+    GROQ_BASE_URL: str = "https://api.groq.com/openai/v1"
+    GROQ_MODEL: str = "llama-3.3-70b-versatile"
+
+    # Cloud deployment configuration
+    APP_ENV: str = "local"
+    ENABLE_SCHEDULER: bool = True
+    APP_ACCESS_TOKEN: str = ""
 
     # Background scheduler timezone (IANA timezone name).
     SCHEDULER_TIMEZONE: str = "Asia/Kolkata"

@@ -43,6 +43,50 @@ class LLMResponseError(LLMError):
         super().__init__(f"Ollama returned HTTP {status_code}: {body[:200]}")
 
 
+def generate_groq(prompt: str, timeout: float = 120.0) -> str:
+    if not settings.GROQ_API_KEY:
+        raise LLMUnavailableError("Groq API key is not configured")
+
+    url = f"{settings.GROQ_BASE_URL.rstrip('/')}/chat/completions"
+
+    headers = {
+        "Authorization": f"Bearer {settings.GROQ_API_KEY}",
+        "Content-Type": "application/json",
+    }
+
+    payload = {
+        "model": settings.GROQ_MODEL,
+        "messages": [
+            {"role": "user", "content": prompt}
+        ],
+        "temperature": 0.2,
+        "stream": False,
+    }
+
+    try:
+        with httpx.Client(timeout=timeout) as client:
+            response = client.post(
+                url,
+                headers=headers,
+                json=payload,
+            )
+    except httpx.RequestError:
+        raise LLMUnavailableError("Groq connection failed")
+
+    if response.status_code != 200:
+        raise LLMResponseError(
+            response.status_code,
+            "Groq inference request failed",
+        )
+
+    try:
+        content = response.json()["choices"][0]["message"]["content"]
+        if not isinstance(content, str) or not content.strip():
+            raise ValueError("Empty response")
+        return content
+    except (KeyError, IndexError, TypeError, ValueError):
+        raise LLMResponseError(502, "Invalid Groq response")
+
 def generate(
     prompt: str,
     *,
@@ -66,6 +110,16 @@ def generate(
         LLMUnavailableError  — network error or all retries exhausted.
         LLMResponseError     — non-200 HTTP response from Ollama.
     """
+
+    provider = settings.LLM_PROVIDER.strip().lower()
+
+    if provider == "groq":
+        return generate_groq(prompt, timeout=timeout)
+
+    if provider != "ollama":
+        raise LLMUnavailableError("Unsupported AI provider")
+
+    
     _model = model or settings.OLLAMA_MODEL
     _base = (base_url or settings.OLLAMA_BASE_URL).rstrip("/")
     url = f"{_base}{_GENERATE_PATH}"

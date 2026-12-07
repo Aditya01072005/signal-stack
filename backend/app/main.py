@@ -1,3 +1,5 @@
+import os
+
 import secrets
 
 from fastapi import Request
@@ -19,6 +21,19 @@ from app.services.scheduler.scheduler import shutdown_scheduler, start_scheduler
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    if os.getenv("RENDER") == "true" or settings.APP_ENV == "cloud":
+        if settings.APP_ENV != "cloud":
+            raise RuntimeError("Cloud environment is not configured")
+
+        if len(settings.APP_ACCESS_TOKEN.strip()) < 32:
+            raise RuntimeError("A secure access token is required")
+
+        if settings.LLM_PROVIDER != "groq":
+            raise RuntimeError("Cloud AI provider is not configured")
+
+        if not settings.GROQ_API_KEY.strip():
+            raise RuntimeError("Groq API key is missing")
+
     if settings.ENABLE_SCHEDULER:
         start_scheduler()
 
